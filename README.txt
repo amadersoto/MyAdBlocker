@@ -12,9 +12,15 @@ MyAdBlocker Android - GitHub দিয়ে APK বানানোর নিয
 .github ফোল্ডার আপলোড না হলে: "Add file" > "Create new file", নাম দিন
 .github/workflows/build.yml এবং ফাইলের লেখা paste করে commit করুন।
 
+Social block / Password
+- "Social block / Password" বাটন থেকে সেট করুন।
+- Password ভুলে গেলে অ্যাপের data clear বা uninstall করুন।
+- ফোনের VPN সেটিং থেকে বা uninstall করে lock এড়ানো যায়।
+
 নোট
 - ফোনের "Private DNS" বন্ধ (Off) রাখুন। ব্রাউজারের "Secure DNS"-ও বন্ধ রাখুন।
 - একসাথে অন্য VPN চালানো যাবে না।
 - YouTube/Facebook-এর ভেতরের বিজ্ঞাপন ব্লক হবে না।
 - Android 7.0 বা নতুন লাগবে।
 - এটি debug APK। নতুন build ইনস্টল না হলে আগেরটি uninstall করুন।
+
