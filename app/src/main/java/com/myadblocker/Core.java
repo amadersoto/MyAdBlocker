@@ -18,7 +18,74 @@ public final class Core {
 
     private static volatile Rules rules = new Rules();
 
+    public static final String[] SOCIAL_NAMES = {"YouTube", "Facebook", "Instagram", "TikTok", "X (Twitter)"};
+    private static final String[][] SOCIAL = {
+            {"youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "ytimg.com", "youtubei.googleapis.com"},
+            {"facebook.com", "fb.com", "fbcdn.net", "facebook.net", "messenger.com"},
+            {"instagram.com", "cdninstagram.com"},
+            {"tiktok.com", "tiktokv.com", "tiktokcdn.com", "byteoversea.com", "ibyteimg.com"},
+            {"x.com", "twitter.com", "twimg.com"}};
+
+    public static final class Settings {
+        public final boolean[] social = new boolean[SOCIAL.length];
+        String password = "";
+        final Set<String> domains = new HashSet<>();
+
+        public boolean hasPassword() { return !password.isEmpty(); }
+
+        public boolean check(String entered) {
+            if (!hasPassword()) return true;
+            return hash(entered, password.split(":")[0]).equals(password);
+        }
+    }
+
+    private static volatile Settings settings = new Settings();
+
+    public static Settings settings() { return settings; }
+
+    public static synchronized void loadSettings(File dir) {
+        Properties p = new Properties();
+        try (InputStream in = new FileInputStream(new File(dir, "settings.properties"))) {
+            p.load(in);
+        } catch (IOException ignored) {
+        }
+        Settings s = new Settings();
+        for (int i = 0; i < SOCIAL.length; i++) {
+            s.social[i] = Boolean.parseBoolean(p.getProperty("social" + i));
+            if (s.social[i]) Collections.addAll(s.domains, SOCIAL[i]);
+        }
+        s.password = p.getProperty("password", "");
+        settings = s;
+    }
+
+    /** newPassword: null keeps the old one, empty removes it. */
+    public static synchronized void saveSettings(File dir, boolean[] social, String newPassword)
+            throws IOException {
+        Properties p = new Properties();
+        for (int i = 0; i < SOCIAL.length; i++) p.setProperty("social" + i, String.valueOf(social[i]));
+        String password = settings.password;
+        if (newPassword != null)
+            password = newPassword.isEmpty() ? "" : hash(newPassword, UUID.randomUUID().toString());
+        p.setProperty("password", password);
+        try (OutputStream out = new FileOutputStream(new File(dir, "settings.properties"))) {
+            p.store(out, null);
+        }
+        loadSettings(dir);
+    }
+
+    private static String hash(String password, String salt) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] value = (salt + password).getBytes(StandardCharsets.UTF_8);
+            for (int i = 0; i < 20000; i++) value = md.digest(value);
+            return salt + ":" + new java.math.BigInteger(1, value).toString(16);
+        } catch (java.security.NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     public static synchronized void load(File dir) {
+        loadSettings(dir);
         Rules r = new Rules();
         Collections.addAll(r.blocked, DEFAULTS);
         read(new File(dir, "blocklist.txt"), r.blocked, r.allowed);
@@ -78,6 +145,7 @@ public final class Core {
             if (r.myAllow.contains(s)) return false;
             if (r.myBlock.contains(s)) return true;
         }
+        for (String s : suffixes) if (settings.domains.contains(s)) return true;
         for (String s : suffixes) if (r.allowed.contains(s)) return false;
         for (String s : suffixes) if (r.blocked.contains(s)) return true;
         return false;

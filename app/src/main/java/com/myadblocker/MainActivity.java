@@ -1,9 +1,11 @@
 package com.myadblocker;
 
 import android.app.Activity;
+import android.app.AlertDialog;
 import android.content.*;
 import android.net.VpnService;
 import android.os.*;
+import android.text.InputType;
 import android.widget.*;
 
 import java.io.*;
@@ -21,6 +23,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Core.loadSettings(getFilesDir());
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
@@ -33,7 +36,8 @@ public class MainActivity extends Activity {
 
         toggle = button(box, "Turn ON", () -> {
             if (BlockerService.running) {
-                startService(new Intent(this, BlockerService.class).setAction(BlockerService.STOP));
+                unlocked(() -> startService(new Intent(this, BlockerService.class)
+                        .setAction(BlockerService.STOP).putExtra("unlocked", true)));
             } else {
                 Intent ask = VpnService.prepare(this);
                 if (ask != null) startActivityForResult(ask, 1);
@@ -46,15 +50,23 @@ public class MainActivity extends Activity {
         CheckBox boot = new CheckBox(this);
         boot.setText("Start when phone starts");
         boot.setChecked(prefs.getBoolean("boot", false));
-        boot.setOnCheckedChangeListener((v, on) -> prefs.edit().putBoolean("boot", on).apply());
+        boot.setOnClickListener(v -> {
+            boolean wanted = boot.isChecked();
+            boot.setChecked(!wanted);
+            unlocked(() -> {
+                boot.setChecked(wanted);
+                prefs.edit().putBoolean("boot", wanted).apply();
+            });
+        });
         box.addView(boot);
+        button(box, "Social block / Password", () -> unlocked(this::socialDialog));
 
         EditText domain = new EditText(this);
         domain.setHint("example.com");
         domain.setSingleLine(true);
         box.addView(domain);
-        button(box, "Block domain", () -> rule(domain, false));
-        button(box, "Allow domain", () -> rule(domain, true));
+        button(box, "Block domain", () -> unlocked(() -> rule(domain, false)));
+        button(box, "Allow domain", () -> unlocked(() -> rule(domain, true)));
 
         logView = new TextView(this);
         logView.setTextSize(12);
@@ -96,6 +108,67 @@ public class MainActivity extends Activity {
         } catch (IOException e) {
             toast(e.getMessage());
         }
+    }
+
+    /** Runs the action at once, or after the correct password is entered. */
+    private void unlocked(Runnable action) {
+        if (!Core.settings().hasPassword()) {
+            action.run();
+            return;
+        }
+        EditText input = passwordField("Password");
+        new AlertDialog.Builder(this).setTitle("Password").setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("OK", (d, w) -> {
+                    if (Core.settings().check(input.getText().toString())) action.run();
+                    else toast("Wrong password");
+                }).show();
+    }
+
+    private EditText passwordField(String hint) {
+        EditText field = new EditText(this);
+        field.setHint(hint);
+        field.setSingleLine(true);
+        field.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        return field;
+    }
+
+    private CheckBox check(LinearLayout box, String text, boolean on) {
+        CheckBox c = new CheckBox(this);
+        c.setText(text);
+        c.setChecked(on);
+        box.addView(c);
+        return c;
+    }
+
+    private void socialDialog() {
+        Core.Settings s = Core.settings();
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        box.setPadding(pad, 0, pad, 0);
+        CheckBox[] sites = new CheckBox[Core.SOCIAL_NAMES.length];
+        for (int i = 0; i < sites.length; i++) sites[i] = check(box, "Block " + Core.SOCIAL_NAMES[i], s.social[i]);
+        EditText password = passwordField(s.hasPassword() ? "New password (empty = keep)" : "Set password (optional)");
+        box.addView(password);
+        CheckBox remove = s.hasPassword() ? check(box, "Remove password", false) : null;
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(box);
+
+        new AlertDialog.Builder(this).setTitle("Social block").setView(scroll)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    boolean[] picked = new boolean[sites.length];
+                    for (int i = 0; i < sites.length; i++) picked[i] = sites[i].isChecked();
+                    String entered = password.getText().toString();
+                    String change = remove != null && remove.isChecked() ? "" : entered.isEmpty() ? null : entered;
+                    try {
+                        Core.saveSettings(getFilesDir(), picked, change);
+                        toast("Saved. Turn OFF and ON once to apply to the notification.");
+                    } catch (Exception e) {
+                        toast("Not saved: " + e.getMessage());
+                    }
+                }).show();
     }
 
     private void download() {

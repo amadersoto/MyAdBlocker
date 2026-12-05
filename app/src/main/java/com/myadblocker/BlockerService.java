@@ -32,7 +32,10 @@ public class BlockerService extends VpnService {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        Core.loadSettings(getFilesDir());
         if (intent != null && STOP.equals(intent.getAction())) {
+            if (Core.settings().hasPassword() && !intent.getBooleanExtra("unlocked", false))
+                return START_STICKY; // an old notification button cannot bypass the password
             shutdown();
             stopSelf();
             return START_NOT_STICKY;
@@ -163,10 +166,11 @@ public class BlockerService extends VpnService {
                 new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         PendingIntent stop = PendingIntent.getService(this, 1,
                 new Intent(this, BlockerService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+        if (!Core.settings().hasPassword())
+            b.addAction(new Notification.Action.Builder(null, "Turn OFF", stop).build());
         return b.setSmallIcon(android.R.drawable.ic_lock_lock)
                 .setContentTitle("MyAdBlocker ON")
                 .setContentIntent(open)
-                .addAction(new Notification.Action.Builder(null, "Turn OFF", stop).build())
                 .build();
     }
 
